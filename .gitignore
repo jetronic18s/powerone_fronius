@@ -1,0 +1,14 @@
+# Build binaries and object files
+*.o
+*.a
+*.so
+powerone_fronius
+build/
+libabbaurora/build/
+
+# Operating System & IDE files
+.DS_Store
+.vscode/
+.idea/
+*.swp
+*~

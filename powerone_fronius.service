@@ -1,0 +1,14 @@
+[Unit]
+Description=PowerOne Aurora to Fronius Solar API Emulator for Victron Venus OS
+After=network.target
+
+[Service]
+Type=simple
+User=root
+WorkingDirectory=/opt/powerone_fronius
+ExecStart=/opt/powerone_fronius/powerone_fronius -c /opt/powerone_fronius/powerone_fronius.conf
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
