@@ -12,6 +12,10 @@
 static std::atomic<bool> g_shutdown(false);
 
 static void signalHandler(int signal) {
+    if (g_shutdown) {
+        std::cout << "\n[Main] Force exiting..." << std::endl;
+        std::exit(0);
+    }
     std::cout << "\n[Main] Signal " << signal << " received. Shutting down gracefully..." << std::endl;
     g_shutdown = true;
 }

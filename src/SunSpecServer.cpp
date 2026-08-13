@@ -272,7 +272,8 @@ void SunSpecServer::stop() {
     if (m_running) {
         m_running = false;
         if (m_server_fd >= 0) {
-            close(m_server_fd);
+            ::shutdown(m_server_fd, SHUT_RDWR);
+            ::close(m_server_fd);
             m_server_fd = -1;
         }
         if (m_thread.joinable()) {

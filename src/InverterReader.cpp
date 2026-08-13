@@ -110,7 +110,9 @@ void InverterReader::runLoop() {
 
             // Sleep longer when inverter is offline (night mode) to avoid port spamming
             int sleep_sec = (m_data.night_mode) ? 10 : m_config.poll_interval_sec;
-            std::this_thread::sleep_for(std::chrono::seconds(sleep_sec));
+            for (int i = 0; i < sleep_sec * 10 && m_running; i++) {
+                std::this_thread::sleep_for(std::chrono::milliseconds(100));
+            }
             continue;
         }
 
@@ -192,7 +194,9 @@ void InverterReader::runLoop() {
             m_data.inverter_temp = temp;
         }
 
-        std::this_thread::sleep_for(std::chrono::seconds(m_config.poll_interval_sec));
+        for (int i = 0; i < m_config.poll_interval_sec * 10 && m_running; i++) {
+            std::this_thread::sleep_for(std::chrono::milliseconds(100));
+        }
     }
 
     std::cout << "[InverterReader] Thread stopped." << std::endl;
