@@ -17,11 +17,11 @@ SRCS := src/Config.cpp \
 OBJS := $(SRCS:.cpp=.o)
 TARGET := powerone_fronius
 
-.PHONY: all clean libabbaurora
+.PHONY: all clean
 
-all: libabbaurora $(TARGET)
+all: $(TARGET)
 
-libabbaurora:
+$(LIBABBAURORA_A):
 	@$(MAKE) -C $(LIBABBAURORA_DIR) static
 
 $(TARGET): $(OBJS) $(LIBABBAURORA_A)
