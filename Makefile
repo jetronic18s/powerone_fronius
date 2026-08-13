@@ -19,12 +19,12 @@ TARGET := powerone_fronius
 
 .PHONY: all clean
 
-all: $(TARGET)
+all: $(LIBABBAURORA_A) $(TARGET)
 
 $(LIBABBAURORA_A):
 	@$(MAKE) -C $(LIBABBAURORA_DIR) static
 
-$(TARGET): $(OBJS) $(LIBABBAURORA_A)
+$(TARGET): $(OBJS)
 	$(CXX) $(CXXFLAGS) $(INCLUDES) -o $@ $(OBJS) $(LIBABBAURORA_A) $(LIBS)
 
 %.o: %.cpp
