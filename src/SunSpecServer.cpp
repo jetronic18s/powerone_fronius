@@ -66,9 +66,10 @@ std::vector<uint16_t> SunSpecServer::buildRegisterTable() {
     encodeString(table, "", 8);                     // Options (8 words = 16 bytes)
     encodeString(table, fw, 8);                     // Version (8 words = 16 bytes)
     encodeString(table, serial, 16);                // Serial Number (16 words = 32 bytes)
-    table.push_back(static_cast<uint16_t>(m_config.device_id)); // Device Address
+    table.push_back(static_cast<uint16_t>(m_config.device_id)); // Device Address (1 word)
+    table.push_back(0);                             // Pad word (total = 66 words body)
 
-    // 69: Model 103 Header (Three Phase Inverter)
+    // 70: Model 103 Header (Three Phase Inverter)
     table.push_back(103); // Model ID = 103
     table.push_back(50);  // Length = 50 words
 
@@ -170,8 +171,12 @@ void SunSpecServer::handleClient(int client_fd) {
 
             // Normalize starting address
             uint16_t norm_addr = start_addr;
-            if (norm_addr >= 40000) norm_addr -= 40000;
-            if (norm_addr >= 1) norm_addr -= 1; // 1-based offset adjustments
+            if (norm_addr >= 40000) {
+                norm_addr -= 40000;
+            }
+            if (norm_addr == 1) {
+                norm_addr = 0; // 1-based SunS base address adjustment
+            }
 
             std::vector<uint16_t> reg_table = buildRegisterTable();
 
