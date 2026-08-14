@@ -30,8 +30,10 @@ std::string FroniusApiServer::getIsoTimestamp() {
 }
 
 void FroniusApiServer::setupRoutes() {
+    int dt = (m_config.phase_count == 3) ? 123 : 102;
+
     // 1. GetActiveDeviceInfo
-    m_server.Get("/solar_api/v1/GetActiveDeviceInfo.cgi", [this](const httplib::Request& req, httplib::Response& res) {
+    m_server.Get("/solar_api/v1/GetActiveDeviceInfo.cgi", [this, dt](const httplib::Request& req, httplib::Response& res) {
         std::string deviceClass = req.get_param_value("DeviceClass");
         if (deviceClass.empty()) deviceClass = "System";
 
@@ -39,7 +41,7 @@ void FroniusApiServer::setupRoutes() {
         int pv_power;
         {
             std::lock_guard<std::mutex> lock(m_data.mtx);
-            serial = m_data.serial_number;
+            serial = m_data.serial_number.empty() ? "123456" : m_data.serial_number;
             name = m_data.custom_name;
             pv_power = m_data.pv_power_watt;
         }
@@ -58,15 +60,67 @@ void FroniusApiServer::setupRoutes() {
              << "    \"Timestamp\": \"" << getIsoTimestamp() << "\"\n"
              << "  },\n"
              << "  \"Body\": {\n"
+             << "    \"Data\": {\n";
+
+        if (deviceClass == "Inverter") {
+            // dbus-fronius processDeviceInfo directly iterates on Body/Data keys (device IDs)
+            json << "      \"" << m_config.device_id << "\": {\n"
+                 << "        \"CustomName\": \"" << name << "\",\n"
+                 << "        \"DT\": " << dt << ",\n"
+                 << "        \"PVPower\": " << pv_power << ",\n"
+                 << "        \"SA\": " << m_config.device_id << ",\n"
+                 << "        \"Serial\": \"" << serial << "\"\n"
+                 << "      }\n";
+        } else {
+            // System or other classes
+            json << "      \"Inverter\": {\n"
+                 << "        \"" << m_config.device_id << "\": {\n"
+                 << "          \"CustomName\": \"" << name << "\",\n"
+                 << "          \"DT\": " << dt << ",\n"
+                 << "          \"PVPower\": " << pv_power << ",\n"
+                 << "          \"SA\": " << m_config.device_id << ",\n"
+                 << "          \"Serial\": \"" << serial << "\"\n"
+                 << "        }\n"
+                 << "      }\n";
+        }
+
+        json << "    }\n"
+             << "  }\n"
+             << "}\n";
+
+        res.set_content(json.str(), "application/json");
+    });
+
+    // 2. GetInverterInfo (Used by Victron dbus-fronius to discover inverter list)
+    m_server.Get("/solar_api/v1/GetInverterInfo.cgi", [this, dt](const httplib::Request&, httplib::Response& res) {
+        std::string serial, name;
+        int pv_power;
+        {
+            std::lock_guard<std::mutex> lock(m_data.mtx);
+            serial = m_data.serial_number.empty() ? "123456" : m_data.serial_number;
+            name = m_data.custom_name;
+            pv_power = m_data.pv_power_watt;
+        }
+
+        std::ostringstream json;
+        json << "{\n"
+             << "  \"Head\": {\n"
+             << "    \"RequestArguments\": {},\n"
+             << "    \"Status\": {\n"
+             << "      \"Code\": 0,\n"
+             << "      \"Reason\": \"\",\n"
+             << "      \"UserMessage\": \"\"\n"
+             << "    },\n"
+             << "    \"Timestamp\": \"" << getIsoTimestamp() << "\"\n"
+             << "  },\n"
+             << "  \"Body\": {\n"
              << "    \"Data\": {\n"
-             << "      \"Inverter\": {\n"
-             << "        \"" << m_config.device_id << "\": {\n"
-             << "          \"CustomName\": \"" << name << "\",\n"
-             << "          \"DT\": 123,\n"
-             << "          \"PVPower\": " << pv_power << ",\n"
-             << "          \"SA\": " << m_config.device_id << ",\n"
-             << "          \"Serial\": \"" << serial << "\"\n"
-             << "        }\n"
+             << "      \"" << m_config.device_id << "\": {\n"
+             << "        \"CustomName\": \"" << name << "\",\n"
+             << "        \"DT\": " << dt << ",\n"
+             << "        \"PVPower\": " << pv_power << ",\n"
+             << "        \"Show\": 1,\n"
+             << "        \"UniqueID\": \"" << serial << "\"\n"
              << "      }\n"
              << "    }\n"
              << "  }\n"
@@ -75,12 +129,12 @@ void FroniusApiServer::setupRoutes() {
         res.set_content(json.str(), "application/json");
     });
 
-    // 2. GetLoggerInfo
+    // 3. GetLoggerInfo
     m_server.Get("/solar_api/v1/GetLoggerInfo.cgi", [this](const httplib::Request&, httplib::Response& res) {
         std::string serial;
         {
             std::lock_guard<std::mutex> lock(m_data.mtx);
-            serial = m_data.serial_number;
+            serial = m_data.serial_number.empty() ? "123456" : m_data.serial_number;
         }
 
         std::ostringstream json;
@@ -111,7 +165,7 @@ void FroniusApiServer::setupRoutes() {
         res.set_content(json.str(), "application/json");
     });
 
-    // 3. GetInverterRealtimeData
+    // 4. GetInverterRealtimeData
     m_server.Get("/solar_api/v1/GetInverterRealtimeData.cgi", [this](const httplib::Request& req, httplib::Response& res) {
         std::string scope = req.get_param_value("Scope");
         std::string deviceId = req.get_param_value("DeviceId");
@@ -142,7 +196,33 @@ void FroniusApiServer::setupRoutes() {
         std::ostringstream json;
         json << std::fixed << std::setprecision(2);
 
-        if (scope == "System") {
+        if (dataCollection == "3PInverterData") {
+            json << "{\n"
+                 << "  \"Head\": {\n"
+                 << "    \"RequestArguments\": {\n"
+                 << "      \"DataCollection\": \"3PInverterData\",\n"
+                 << "      \"DeviceId\": \"" << (deviceId.empty() ? std::to_string(m_config.device_id) : deviceId) << "\",\n"
+                 << "      \"Scope\": \"Device\"\n"
+                 << "    },\n"
+                 << "    \"Status\": {\n"
+                 << "      \"Code\": 0,\n"
+                 << "      \"Reason\": \"\",\n"
+                 << "      \"UserMessage\": \"\"\n"
+                 << "    },\n"
+                 << "    \"Timestamp\": \"" << getIsoTimestamp() << "\"\n"
+                 << "  },\n"
+                 << "  \"Body\": {\n"
+                 << "    \"Data\": {\n"
+                 << "      \"IAC_L1\": { \"Value\": " << iac << ", \"Unit\": \"A\" },\n"
+                 << "      \"IAC_L2\": { \"Value\": 0.0, \"Unit\": \"A\" },\n"
+                 << "      \"IAC_L3\": { \"Value\": 0.0, \"Unit\": \"A\" },\n"
+                 << "      \"UAC_L1\": { \"Value\": " << uac << ", \"Unit\": \"V\" },\n"
+                 << "      \"UAC_L2\": { \"Value\": 0.0, \"Unit\": \"V\" },\n"
+                 << "      \"UAC_L3\": { \"Value\": 0.0, \"Unit\": \"V\" }\n"
+                 << "    }\n"
+                 << "  }\n"
+                 << "}\n";
+        } else if (scope == "System" && dataCollection != "CommonInverterData") {
             json << "{\n"
                  << "  \"Head\": {\n"
                  << "    \"RequestArguments\": {\n"
@@ -182,15 +262,7 @@ void FroniusApiServer::setupRoutes() {
                  << "  },\n"
                  << "  \"Body\": {\n"
                  << "    \"Data\": {\n"
-                 << "      \"PAC\": { \"Value\": " << pac << ", \"Unit\": \"W\" },\n"
-                 << "      \"TOTAL_ENERGY\": { \"Value\": " << total_e_wh << ", \"Unit\": \"Wh\" },\n"
                  << "      \"DAY_ENERGY\": { \"Value\": " << day_e_wh << ", \"Unit\": \"Wh\" },\n"
-                 << "      \"YEAR_ENERGY\": { \"Value\": " << day_e_wh << ", \"Unit\": \"Wh\" },\n"
-                 << "      \"UAC\": { \"Value\": " << uac << ", \"Unit\": \"V\" },\n"
-                 << "      \"IAC\": { \"Value\": " << iac << ", \"Unit\": \"A\" },\n"
-                 << "      \"FAC\": { \"Value\": " << fac << ", \"Unit\": \"Hz\" },\n"
-                 << "      \"UDC\": { \"Value\": " << udc << ", \"Unit\": \"V\" },\n"
-                 << "      \"IDC\": { \"Value\": " << idc << ", \"Unit\": \"A\" },\n"
                  << "      \"DeviceStatus\": {\n"
                  << "        \"ErrorCode\": 0,\n"
                  << "        \"LEDColor\": " << (online ? 2 : 0) << ",\n"
@@ -198,7 +270,15 @@ void FroniusApiServer::setupRoutes() {
                  << "        \"MgmtStudioCode\": 0,\n"
                  << "        \"StateToReset\": false,\n"
                  << "        \"StatusCode\": " << status_code << "\n"
-                 << "      }\n"
+                 << "      },\n"
+                 << "      \"FAC\": { \"Value\": " << fac << ", \"Unit\": \"Hz\" },\n"
+                 << "      \"IAC\": { \"Value\": " << iac << ", \"Unit\": \"A\" },\n"
+                 << "      \"IDC\": { \"Value\": " << idc << ", \"Unit\": \"A\" },\n"
+                 << "      \"PAC\": { \"Value\": " << pac << ", \"Unit\": \"W\" },\n"
+                 << "      \"TOTAL_ENERGY\": { \"Value\": " << total_e_wh << ", \"Unit\": \"Wh\" },\n"
+                 << "      \"UAC\": { \"Value\": " << uac << ", \"Unit\": \"V\" },\n"
+                 << "      \"UDC\": { \"Value\": " << udc << ", \"Unit\": \"V\" },\n"
+                 << "      \"YEAR_ENERGY\": { \"Value\": " << day_e_wh << ", \"Unit\": \"Wh\" }\n"
                  << "    }\n"
                  << "  }\n"
                  << "}\n";
@@ -207,7 +287,7 @@ void FroniusApiServer::setupRoutes() {
         res.set_content(json.str(), "application/json");
     });
 
-    // 4. HTML Dashboard at /
+    // 5. HTML Dashboard at /
     m_server.Get("/", [this](const httplib::Request&, httplib::Response& res) {
         std::string name, serial, part, fw, global_st, inv_st, err;
         float pac, uac, iac, fac, total_kwh, day_wh, temp, v1, i1, p1, v2, i2, p2;

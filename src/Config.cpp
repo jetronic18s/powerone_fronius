@@ -8,7 +8,9 @@ Config::Config()
     : serial_device("/dev/ttyUSB0"),
       rs485_address(2),
       device_id(1),
-      http_port(8080),
+      http_port(80),
+      sunspec_port(502),
+      phase_count(1),
       poll_interval_sec(2),
       custom_name("PowerOne Aurora"),
       pv_power_watt(3000) {}
@@ -46,6 +48,8 @@ bool Config::loadFromFile(const std::string& filename) {
     rs485_address = getInt("rs485_address", rs485_address);
     device_id = getInt("device_id", device_id);
     http_port = getInt("http_port", http_port);
+    sunspec_port = getInt("sunspec_port", sunspec_port);
+    phase_count = getInt("phase_count", phase_count);
     poll_interval_sec = getInt("poll_interval_sec", poll_interval_sec);
     custom_name = getString("custom_name", custom_name);
     pv_power_watt = getInt("pv_power_watt", pv_power_watt);

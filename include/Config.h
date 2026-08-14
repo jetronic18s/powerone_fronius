@@ -13,6 +13,8 @@ public:
     int rs485_address;
     int device_id;
     int http_port;
+    int sunspec_port;
+    int phase_count;
     int poll_interval_sec;
     std::string custom_name;
     int pv_power_watt;

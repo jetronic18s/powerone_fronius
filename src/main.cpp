@@ -64,7 +64,8 @@ int main(int argc, char* argv[]) {
               << "  - RS485 Address:   " << config.rs485_address << "\n"
               << "  - Fronius Device ID:" << config.device_id << "\n"
               << "  - HTTP Server Port:" << config.http_port << "\n"
-              << "  - SunSpec Port:    502 (Modbus TCP)\n"
+              << "  - SunSpec Port:    " << config.sunspec_port << " (Modbus TCP)\n"
+              << "  - Phase Count:     " << config.phase_count << "P\n"
               << "  - Poll Interval:   " << config.poll_interval_sec << "s\n"
               << "  - Inverter Name:   " << config.custom_name << "\n"
               << "  - Rated Power:     " << config.pv_power_watt << "W\n" << std::endl;

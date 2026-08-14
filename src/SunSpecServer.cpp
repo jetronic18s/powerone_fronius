@@ -69,11 +69,12 @@ std::vector<uint16_t> SunSpecServer::buildRegisterTable() {
     table.push_back(static_cast<uint16_t>(m_config.device_id)); // Device Address (1 word)
     table.push_back(0);                             // Pad word (total = 66 words body)
 
-    // 70: Model 103 Header (Three Phase Inverter)
-    table.push_back(103); // Model ID = 103
+    // 70: Model 101 (Single Phase) or Model 103 (Three Phase) Header
+    uint16_t model_id = (m_config.phase_count == 3) ? 103 : 101;
+    table.push_back(model_id);
     table.push_back(50);  // Length = 50 words
 
-    // Model 103 Contents
+    // Model Contents
     uint16_t i_val = static_cast<uint16_t>(std::round(iac * 100.0f));
     table.push_back(i_val); // A (Total AC Current)
     table.push_back(i_val); // AphA
@@ -130,8 +131,8 @@ std::vector<uint16_t> SunSpecServer::buildRegisterTable() {
     table.push_back(0); // TmpOt
     table.push_back(static_cast<uint16_t>(-1)); // Tmp_SF = -1
 
-    // Status: 4 = MPPT/Producing, 1 = Off/Standby
-    uint16_t status = online ? 4 : 1;
+    // Status: 4 = MPPT/Producing, 8 = Standby, 1 = Off
+    uint16_t status = online ? 4 : 8;
     table.push_back(status); // St
     table.push_back(0);      // StVnd
 
@@ -169,9 +170,11 @@ void SunSpecServer::handleClient(int client_fd) {
             uint16_t start_addr = (buffer[8] << 8) | buffer[9];
             uint16_t reg_count  = (buffer[10] << 8) | buffer[11];
 
-            // Normalize starting address
+            // Normalize starting address (Victron probes 40000, 50000, and 0)
             uint16_t norm_addr = start_addr;
-            if (norm_addr >= 40000) {
+            if (norm_addr >= 50000) {
+                norm_addr -= 50000;
+            } else if (norm_addr >= 40000) {
                 norm_addr -= 40000;
             }
             if (norm_addr == 1) {
@@ -233,10 +236,11 @@ void SunSpecServer::runServer() {
     sockaddr_in addr{};
     addr.sin_family = AF_INET;
     addr.sin_addr.s_addr = INADDR_ANY;
-    addr.sin_port = htons(502);
+    addr.sin_port = htons(m_config.sunspec_port);
 
     if (bind(m_server_fd, (struct sockaddr*)&addr, sizeof(addr)) < 0) {
-        std::cerr << "[SunSpecServer] Failed to bind to Modbus TCP Port 502 (requires root/sudo)." << std::endl;
+        std::cerr << "[SunSpecServer] Failed to bind to Modbus TCP Port " << m_config.sunspec_port 
+                  << " (Port 502 requires root/sudo)." << std::endl;
         close(m_server_fd);
         m_server_fd = -1;
         return;
@@ -249,7 +253,7 @@ void SunSpecServer::runServer() {
         return;
     }
 
-    std::cout << "[SunSpecServer] SunSpec Modbus TCP Server running on Port 502..." << std::endl;
+    std::cout << "[SunSpecServer] SunSpec Modbus TCP Server running on Port " << m_config.sunspec_port << "..." << std::endl;
 
     while (m_running) {
         sockaddr_in client_addr;
