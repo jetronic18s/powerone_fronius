@@ -10,6 +10,8 @@ Config::Config()
       device_id(1),
       http_port(80),
       sunspec_port(502),
+      enable_fronius_api(true),
+      enable_sunspec(false),
       phase_count(1),
       poll_interval_sec(2),
       custom_name("PowerOne Aurora"),
@@ -49,6 +51,8 @@ bool Config::loadFromFile(const std::string& filename) {
     device_id = getInt("device_id", device_id);
     http_port = getInt("http_port", http_port);
     sunspec_port = getInt("sunspec_port", sunspec_port);
+    enable_fronius_api = getBool("enable_fronius_api", enable_fronius_api);
+    enable_sunspec = getBool("enable_sunspec", enable_sunspec);
     phase_count = getInt("phase_count", phase_count);
     poll_interval_sec = getInt("poll_interval_sec", poll_interval_sec);
     custom_name = getString("custom_name", custom_name);
@@ -73,6 +77,17 @@ int Config::getInt(const std::string& key, int default_val) const {
         } catch (...) {
             return default_val;
         }
+    }
+    return default_val;
+}
+
+bool Config::getBool(const std::string& key, bool default_val) const {
+    auto it = m_values.find(key);
+    if (it != m_values.end()) {
+        std::string val = it->second;
+        std::transform(val.begin(), val.end(), val.begin(), ::tolower);
+        if (val == "1" || val == "true" || val == "yes" || val == "on") return true;
+        if (val == "0" || val == "false" || val == "no" || val == "off") return false;
     }
     return default_val;
 }

@@ -63,8 +63,8 @@ int main(int argc, char* argv[]) {
               << "  - Serial Device:   " << config.serial_device << "\n"
               << "  - RS485 Address:   " << config.rs485_address << "\n"
               << "  - Fronius Device ID:" << config.device_id << "\n"
-              << "  - HTTP Server Port:" << config.http_port << "\n"
-              << "  - SunSpec Port:    " << config.sunspec_port << " (Modbus TCP)\n"
+              << "  - Fronius API:     " << (config.enable_fronius_api ? ("Enabled (Port " + std::to_string(config.http_port) + ")") : "Disabled") << "\n"
+              << "  - SunSpec Modbus:  " << (config.enable_sunspec ? ("Enabled (Port " + std::to_string(config.sunspec_port) + ")") : "Disabled") << "\n"
               << "  - Phase Count:     " << config.phase_count << "P\n"
               << "  - Poll Interval:   " << config.poll_interval_sec << "s\n"
               << "  - Inverter Name:   " << config.custom_name << "\n"
@@ -72,12 +72,18 @@ int main(int argc, char* argv[]) {
 
     InverterData data;
     InverterReader reader(config, data);
-    FroniusApiServer server(config, data);
-    SunSpecServer sunspec(config, data);
+    std::unique_ptr<FroniusApiServer> server;
+    std::unique_ptr<SunSpecServer> sunspec;
 
     reader.start();
-    server.start();
-    sunspec.start();
+    if (config.enable_fronius_api) {
+        server.reset(new FroniusApiServer(config, data));
+        server->start();
+    }
+    if (config.enable_sunspec) {
+        sunspec.reset(new SunSpecServer(config, data));
+        sunspec->start();
+    }
 
     std::cout << "[Main] System running. Press Ctrl+C to stop." << std::endl;
 
@@ -86,8 +92,8 @@ int main(int argc, char* argv[]) {
     }
 
     std::cout << "[Main] Stopping servers and reader..." << std::endl;
-    sunspec.stop();
-    server.stop();
+    if (sunspec) sunspec->stop();
+    if (server) server->stop();
     reader.stop();
 
     std::cout << "[Main] PowerOne to Fronius Emulator exited cleanly." << std::endl;
