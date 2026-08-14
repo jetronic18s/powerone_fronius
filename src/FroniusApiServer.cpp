@@ -193,6 +193,12 @@ void FroniusApiServer::setupRoutes() {
             online = m_data.online;
         }
 
+        if (pac <= 0.0f) {
+            iac = 0.0f;
+        } else if (uac > 100.0f && iac <= 0.01f) {
+            iac = pac / uac;
+        }
+
         std::ostringstream json;
         json << std::fixed << std::setprecision(2);
 

@@ -141,7 +141,7 @@ void InverterReader::runLoop() {
         // Measure Grid Values
         inverter->ReadDspValue(grid_p, DspValueEnum::GRID_POWER);
         inverter->ReadDspValue(grid_v, DspValueEnum::GRID_VOLTAGE);
-        inverter->ReadDspValue(grid_i, DspValueEnum::GRID_CURRENT);
+        bool ok_i = inverter->ReadDspValue(grid_i, DspValueEnum::GRID_CURRENT);
         inverter->ReadDspValue(freq, DspValueEnum::FREQUENCY);
 
         // Measure DC Input Strings
@@ -154,6 +154,35 @@ void InverterReader::runLoop() {
 
         // Temperature
         inverter->ReadDspValue(temp, DspValueEnum::TEMPERATURE_INVERTER);
+
+        // Plausibility & Sanity Checks for AC Grid Values:
+        // When not producing power, current must be 0.
+        // When producing power, current should match I = P / U (cos phi ~ 1.0)
+        if (grid_p <= 0.0f) {
+            grid_p = 0.0f;
+            grid_i = 0.0f;
+        } else if (grid_v > 100.0f) {
+            float calculated_i = grid_p / grid_v;
+            // If raw DSP sensor reading failed, is 0, or deviates abnormally from P/U:
+            if (!ok_i || grid_i <= 0.05f || std::abs(grid_i - calculated_i) > (calculated_i * 0.3f + 0.5f)) {
+                grid_i = calculated_i;
+            }
+        }
+
+        // Plausibility for DC String 1 & 2:
+        if (dc_p1 <= 0.0f) {
+            dc_p1 = 0.0f;
+            dc_i1 = 0.0f;
+        } else if (dc_v1 > 50.0f && dc_i1 <= 0.01f) {
+            dc_i1 = dc_p1 / dc_v1;
+        }
+
+        if (dc_p2 <= 0.0f) {
+            dc_p2 = 0.0f;
+            dc_i2 = 0.0f;
+        } else if (dc_v2 > 50.0f && dc_i2 <= 0.01f) {
+            dc_i2 = dc_p2 / dc_v2;
+        }
 
         // Update shared thread-safe data
         {
@@ -174,7 +203,7 @@ void InverterReader::runLoop() {
                 m_data.fronius_status_code = 0; // Standby/Startup
             }
 
-            m_data.grid_power = (grid_p > 0.0f) ? grid_p : 0.0f;
+            m_data.grid_power = grid_p;
             m_data.grid_voltage = grid_v;
             m_data.grid_current = grid_i;
             m_data.grid_frequency = freq;

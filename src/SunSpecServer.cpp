@@ -52,6 +52,12 @@ std::vector<uint16_t> SunSpecServer::buildRegisterTable() {
         online = m_data.online;
     }
 
+    if (pac <= 0.0f) {
+        iac = 0.0f;
+    } else if (uac > 100.0f && iac <= 0.01f) {
+        iac = pac / uac;
+    }
+
     // 0..1: SunSpec Header "SunS"
     table.push_back(0x5375); // 'S' 'u'
     table.push_back(0x6e53); // 'n' 'S'
