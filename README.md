@@ -57,15 +57,26 @@ Das Programm kompiliert `libabbaurora` statisch in die Datei `powerone_fronius`.
 Passe die Datei `powerone_fronius.conf` an deine Gegebenheiten an:
 
 ```ini
-# Serielles Gerät für den RS485 USB-Adapter
+# Serielles Gerät für den RS485 USB-Adapter (z. B. /dev/ttyUSB0)
 serial_device = /dev/ttyUSB0
 
 # RS485 Adresse des PowerOne Wechselrichters (Standard: 2)
 rs485_address = 2
 
-# HTTP Port für die Fronius Solar API (Standard 8080 oder 80)
-# Hinweis: Port 80 erfordert root-Rechte (sudo)
-http_port = 8080
+# Fronius Geräte-ID (Standard: 1)
+device_id = 1
+
+# Fronius Solar API HTTP Server aktivieren (Standard: true, empfohlen)
+enable_fronius_api = true
+http_port = 80
+
+# SunSpec Modbus TCP Server aktivieren (Standard: false)
+# Hinweis: Auf false lassen, wenn Fronius API genutzt wird, um Duplikate in Venus OS zu vermeiden
+enable_sunspec = false
+sunspec_port = 502
+
+# Phasenanzahl des Wechselrichters (1 = 1-phasig z. B. Aurora 3.0/3.6/4.2, 3 = 3-phasig)
+phase_count = 1
 
 # Abfrage-Intervall über RS485 in Sekunden
 poll_interval_sec = 2
@@ -79,43 +90,76 @@ pv_power_watt = 3000
 
 ---
 
-## 🚦 Als Systemd-Dienst einrichten (Autostart)
+## 🚦 Installation & Systemd-Dienst einrichten (Autostart)
 
-1. Ordner und Dateien kopieren:
+Damit das Programm automatisch beim Booten startet und dauerhaft im Hintergrund läuft:
+
+### 1. Verzeichnis anlegen & Dateien ablegen
 ```bash
+# Zielordner erstellen
 sudo mkdir -p /opt/powerone_fronius
+
+# Binary und Konfigurationsdatei kopieren
 sudo cp powerone_fronius /opt/powerone_fronius/
 sudo cp powerone_fronius.conf /opt/powerone_fronius/
+
+# Ausführungsrechte für das Binary setzen
+sudo chmod +x /opt/powerone_fronius/powerone_fronius
 ```
 
-2. Service-Datei installieren und starten:
+### 2. Systemd-Service installieren und aktivieren
 ```bash
+# Service-Datei nach /etc/systemd/system kopieren
 sudo cp powerone_fronius.service /etc/systemd/system/
+
+# Systemd neu laden
 sudo systemctl daemon-reload
+
+# Autostart beim Booten aktivieren
 sudo systemctl enable powerone_fronius
+
+# Dienst sofort starten
 sudo systemctl start powerone_fronius
 ```
 
-3. Status prüfen:
+### 3. Dienst-Status & Live-Logs prüfen
 ```bash
+# Aktuellen Status anzeigen
 sudo systemctl status powerone_fronius
+
+# Live-Logs mitverfolgen (Journalctl)
+sudo journalctl -u powerone_fronius -f
+```
+
+### 4. Dienst steuern (Neustart / Stopp)
+```bash
+# Dienst neu starten (z. B. nach Änderung der Konfiguration)
+sudo systemctl restart powerone_fronius
+
+# Dienst stoppen
+sudo systemctl stop powerone_fronius
 ```
 
 ---
 
-## 🌐 Anbindung in Victron Energy Venus OS
+## 🌐 Anbindung & Konfiguration in Victron Venus OS
 
 1. Öffne die **Victron Remote Console** (oder das GX Touch Display).
-2. Gehe zu **Einstellungen ➔ PV-Wechselrichter**.
-3. Aktiviere **Inverter-Scan** oder klicke auf **IP-Adresse hinzufügen**.
-4. Gib die IP-Adresse deines Raspberry Pi ein (und ggf. den Port `8080`, falls nicht Port 80 genutzt wird).
-5. **Fertig!** Victron erkennt den Wechselrichter sofort als Fronius PV-Wechselrichter. Er erscheint auf dem Hauptbildschirm, in der Phasenanzeige und im VRM Portal.
+2. Gehe zu **Einstellungen ➔ PV-Wechselrichter ➔ Erkannte PV-Wechselrichter**.
+3. Falls er nicht automatisch per Auto-Scan gefunden wird:
+   * Klicke auf **IP-Adresse hinzufügen**.
+   * Gib die IP-Adresse des Raspberry Pi ein (Port 80 wird standardmäßig genutzt).
+4. **Phase & Position konfigurieren**:
+   * Gehe in die **Geräteliste ➔ [Dein PV-Wechselrichter] ➔ Setup**.
+   * **Phase:** Wähle die Phase aus, an der der Wechselrichter physikalisch angeschlossen ist (**L1**, **L2** oder **L3**).
+   * **Position:** Wähle **AC-Eingang 1 (AC-In)** (Standard vor dem MultiPlus) oder **AC-Ausgang 1 (AC-Out)** (am Notstromausgang des MultiPlus).
+5. **Fertig!** Der Wechselrichter liefert Live-Erträge in das Victron Dashboard, die Phasenanzeige und das VRM Portal.
 
 ---
 
 ## 📊 Live Web-Dashboard & API Endpunkte
 
-Öffne im Browser: `http://<IP-des-Raspberry-Pi>:8080/`
+Öffne im Browser: `http://<IP-des-Raspberry-Pi>/` (oder Port 8080, falls konfiguriert)
 
 Dort siehst du ein Übersichts-Dashboard mit:
 - Aktueller AC-Leistung (W)
@@ -125,7 +169,11 @@ Dort siehst du ein Übersichts-Dashboard mit:
 - Wechselrichter-Temperatur & Online/Nachtmodus Status
 
 ### Emulierte Fronius Solar API v1 Endpunkte:
+- `GET /solar_api/v1/GetActiveDeviceInfo.cgi?DeviceClass=Inverter`
 - `GET /solar_api/v1/GetActiveDeviceInfo.cgi?DeviceClass=System`
+- `GET /solar_api/v1/GetInverterInfo.cgi`
 - `GET /solar_api/v1/GetLoggerInfo.cgi`
 - `GET /solar_api/v1/GetInverterRealtimeData.cgi?Scope=Device&DeviceId=1&DataCollection=CommonInverterData`
+- `GET /solar_api/v1/GetInverterRealtimeData.cgi?Scope=Device&DeviceId=1&DataCollection=3PInverterData`
 - `GET /solar_api/v1/GetInverterRealtimeData.cgi?Scope=System`
+
