@@ -141,7 +141,6 @@ void InverterReader::runLoop() {
         // Measure Grid Values
         inverter->ReadDspValue(grid_p, DspValueEnum::GRID_POWER);
         inverter->ReadDspValue(grid_v, DspValueEnum::GRID_VOLTAGE);
-        bool ok_i = inverter->ReadDspValue(grid_i, DspValueEnum::GRID_CURRENT);
         inverter->ReadDspValue(freq, DspValueEnum::FREQUENCY);
 
         // Measure DC Input Strings
@@ -155,18 +154,14 @@ void InverterReader::runLoop() {
         // Temperature
         inverter->ReadDspValue(temp, DspValueEnum::TEMPERATURE_INVERTER);
 
-        // Plausibility & Sanity Checks for AC Grid Values:
-        // When not producing power, current must be 0.
-        // When producing power, current should match I = P / U (cos phi ~ 1.0)
-        if (grid_p <= 0.0f) {
+        // Calculate clean AC Grid active current (I = P / U):
+        // Raw PowerOne DSP current sensors include LC filter capacitor reactive current (~1.0-1.5A),
+        // which creates large distortions at low power. Victron expects true active current (cos phi ~ 1.0).
+        if (grid_p <= 0.0f || grid_v <= 50.0f) {
             grid_p = 0.0f;
             grid_i = 0.0f;
-        } else if (grid_v > 100.0f) {
-            float calculated_i = grid_p / grid_v;
-            // If raw DSP sensor reading failed, is 0, or deviates abnormally from P/U:
-            if (!ok_i || grid_i <= 0.05f || std::abs(grid_i - calculated_i) > (calculated_i * 0.3f + 0.5f)) {
-                grid_i = calculated_i;
-            }
+        } else {
+            grid_i = grid_p / grid_v;
         }
 
         // Plausibility for DC String 1 & 2:
